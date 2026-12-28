@@ -93,19 +93,8 @@ class AgentContext(unittest.TestCase):
                 state.parent.mkdir(parents=True)
                 other = self.home / "other"
                 other.mkdir()
-                for content in (None, "{", "{}", json.dumps({"last": str(other)})):
-                    if content is not None:
-                        state.write_text(content)
-                    with hook(self.root) as client:
-                        self.assertEqual(client.stdout.read(), b"")
-                    self.assertFalse(select.select([winc.stdout], [], [], 0)[0])
-                state.write_text(json.dumps({"last": str(self.root)}))
-                with hook(self.root) as client:
-                    request = receive()
-                    state.write_text(json.dumps({"last": str(other)}))
-                    send(id=request["id"], result=self.editor)
+                with hook(other) as client:
                     self.assertEqual(client.stdout.read(), b"")
-                state.write_text(json.dumps({"last": str(self.root)}))
                 with hook(self.home) as client:
                     self.assertEqual(client.stdout.read(), b"")
                 subdir = self.root / "src"
@@ -115,7 +104,9 @@ class AgentContext(unittest.TestCase):
                     self.assertEqual(client.stdout.read(), b"")
                 (subdir / ".git").rmdir()
                 for kind, text in [("selection", "🚀中文\nnext"), ("cursor", "prefix🚀中文")]:
-                    with hook(subdir) as client:
+                    if kind == "cursor":
+                        state.write_text(json.dumps({"last": str(other)}))
+                    with hook(self.root if kind == "selection" else subdir) as client:
                         request = receive()
                         self.assertEqual(request["method"], "winc/getEditor")
                         send(id=request["id"], result=self.editor)

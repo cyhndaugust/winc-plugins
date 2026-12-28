@@ -1,0 +1,36 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "declarative",
+  "id": "im7daniel.smart-console",
+  "name": "Smart Console",
+  "description": "选中变量，在下一行插入调试日志。支持 JS、TS、Python、Rust 和 Go。",
+  "version": "0.1.0",
+  "winc": ">=0.3.1030",
+  "permissions": [
+    { "kind": "process", "command": "node", "args": ["${plugin:dir}/insert.cjs"] }
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "insert",
+        "title": "Smart Console：插入调试日志",
+        "when": { "extensions": ["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "py", "rs", "go"] },
+        "command": "node",
+        "args": [
+          "${plugin:dir}/insert.cjs", "${file:path}",
+          "${selection:startLine}", "${selection:startColumn}",
+          "${selection:endLine}", "${selection:endColumn}"
+        ],
+        "shell": false,
+        "in": "background",
+        "save": "none",
+        "stdin": "document",
+        "output": "replaceDocument"
+      }
+    ],
+    "keybindings": [
+      { "key": "ctrl+alt+l", "command": "insert" }
+    ]
+  }
+}

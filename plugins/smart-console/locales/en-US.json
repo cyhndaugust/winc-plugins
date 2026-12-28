@@ -1,0 +1,7 @@
+{
+  "plugin.description": "Select a variable to log its value on the next line in JavaScript, TypeScript, Python, Rust or Go.",
+  "command.insert": "Smart Console: Insert Debug Log",
+  "error.file": "Smart Console does not support this file type.",
+  "error.selection": "Select a variable or property on one line, such as order.id.",
+  "error.expression": "Select a variable or a dot-separated property. Calls and complex expressions are not supported."
+}

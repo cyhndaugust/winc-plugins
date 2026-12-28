@@ -1,0 +1,7 @@
+{
+  "plugin.description": "选中变量，在下一行插入调试日志。支持 JS、TS、Python、Rust 和 Go。",
+  "command.insert": "Smart Console：插入调试日志",
+  "error.file": "暂不支持此文件类型",
+  "error.selection": "请选中单行变量或属性，例如 order.id",
+  "error.expression": "请选择变量或点分属性，不支持函数调用和复杂表达式"
+}

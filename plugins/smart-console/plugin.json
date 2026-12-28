@@ -4,8 +4,8 @@
   "type": "declarative",
   "id": "im7daniel.smart-console",
   "name": "Smart Console",
-  "description": "选中变量，在下一行插入调试日志。支持 JS、TS、Python、Rust 和 Go。",
-  "version": "0.1.0",
+  "description": "%plugin.description%",
+  "version": "0.1.1",
   "license": "MIT",
   "winc": ">=0.3.1030",
   "permissions": [
@@ -15,7 +15,7 @@
     "commands": [
       {
         "id": "insert",
-        "title": "Smart Console：插入调试日志",
+        "title": "%command.insert%",
         "when": { "extensions": ["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "py", "rs", "go"] },
         "command": "node",
         "args": [
@@ -23,6 +23,7 @@
           "${selection:startLine}", "${selection:startColumn}",
           "${selection:endLine}", "${selection:endColumn}"
         ],
+        "env": { "SMART_CONSOLE_LOCALE": "${app:locale}" },
         "shell": false,
         "in": "background",
         "save": "none",

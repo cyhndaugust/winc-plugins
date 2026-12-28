@@ -1,6 +1,10 @@
 const { readFileSync } = require('node:fs')
 const { basename, extname } = require('node:path')
 
+const messages = /^zh(?:[-_]|$)/i.test(process.env.SMART_CONSOLE_LOCALE)
+  ? require('./locales/zh-CN.json')
+  : require('./locales/en-US.json')
+
 function logStatement(file, line, name) {
   switch (extname(file).toLowerCase()) {
     case '.py': return `print(f'{${name}=}')`
@@ -11,21 +15,21 @@ function logStatement(file, line, name) {
       const label = JSON.stringify(`🚀 [${basename(file)}:${line}] ${name}:`).slice(1, -1).replaceAll("'", "\\'")
       return `console.log('${label}', ${name})`
     }
-    default: throw new Error('暂不支持此文件类型')
+    default: throw new Error(messages['error.file'])
   }
 }
 
 function insert(text, file, line, start, endLine, end) {
   const lines = text.split('\n')
   if (line !== endLine || !lines[line - 1] || start < 1 || end <= start) {
-    throw new Error('请选中单行变量或属性，例如 order.id')
+    throw new Error(messages['error.selection'])
   }
   const source = lines[line - 1].replace(/\r$/, '')
   // Winc 的列号从 1 开始，按 Unicode 码点计数。
   const chars = Array.from(source)
   const name = chars.slice(start - 1, end - 1).join('').trim()
   if (end > chars.length + 1 || !/^[\p{ID_Start}_$][\p{ID_Continue}$]*(?:\.[\p{ID_Start}_$][\p{ID_Continue}$]*)*$/u.test(name)) {
-    throw new Error('请选择变量或点分属性，不支持函数调用和复杂表达式')
+    throw new Error(messages['error.expression'])
   }
   const indent = source.match(/^[ \t]*/)[0]
   const newline = lines[line - 1].endsWith('\r') || (line === lines.length && text.includes('\r\n')) ? '\r\n' : '\n'

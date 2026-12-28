@@ -1,0 +1,12 @@
+{
+  "plugin.name": "在终端打开",
+  "plugin.description": "用指定的 macOS 终端打开文件所在目录或项目目录。",
+  "command.open": "在终端打开",
+  "command.project": "在终端打开项目",
+  "setting.terminal": "终端",
+  "hint.terminal": "选择已安装的终端。系统默认跟随 .command 文件关联，无法识别时使用系统自带的「终端」。",
+  "terminal.default": "系统默认",
+  "error.missing": "终端不可用，请在插件设置中选择已安装的终端。",
+  "error.path": "请选择存在的本地文件或文件夹。",
+  "error.failed": "无法检测或打开终端。"
+}

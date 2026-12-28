@@ -1,0 +1,65 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "declarative",
+  "id": "im7daniel.open-with-terminal",
+  "name": "%plugin.name%",
+  "description": "%plugin.description%",
+  "version": "0.1.0",
+  "winc": ">=0.3.1030",
+  "permissions": [
+    { "kind": "process", "command": "node", "args": ["${plugin:dir}/terminal.cjs"] }
+  ],
+  "contributes": {
+    "settings": [
+      {
+        "key": "terminal",
+        "type": "choice",
+        "title": "%setting.terminal%",
+        "description": "%hint.terminal%",
+        "default": "default",
+        "options": ["default"],
+        "optionLabels": ["%terminal.default%"],
+        "discover": {
+          "command": {
+            "command": "node",
+            "args": ["${plugin:dir}/terminal.cjs", "list"],
+            "platforms": ["macos"],
+            "shell": false
+          }
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": "%command.open%",
+        "command": "node",
+        "args": ["${plugin:dir}/terminal.cjs", "open", "${setting:terminal}", "${file:path}"],
+        "env": { "TERMINAL_LOCALE": "${app:locale}" },
+        "when": { "remote": false, "platforms": ["macos"] },
+        "shell": false,
+        "in": "background",
+        "save": "none"
+      },
+      {
+        "id": "project",
+        "title": "%command.project%",
+        "command": "node",
+        "args": ["${plugin:dir}/terminal.cjs", "open", "${setting:terminal}", "${project:root}"],
+        "env": { "TERMINAL_LOCALE": "${app:locale}" },
+        "when": { "remote": false, "platforms": ["macos"] },
+        "shell": false,
+        "in": "background",
+        "save": "none"
+      }
+    ],
+    "menus": [
+      { "command": "open", "where": ["file", "folder", "tab", "editor", "selection"] },
+      { "command": "project", "where": ["project"] }
+    ],
+    "buttons": [
+      { "command": "open", "where": "tabBar", "title": "%command.open%", "icon": "icons/terminal.svg" }
+    ]
+  }
+}

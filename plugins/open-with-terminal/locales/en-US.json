@@ -1,0 +1,12 @@
+{
+  "plugin.name": "Open with Terminal",
+  "plugin.description": "Open a file’s folder or project in your preferred macOS terminal.",
+  "command.open": "Open with Terminal",
+  "command.project": "Open Project in Terminal",
+  "setting.terminal": "Terminal",
+  "hint.terminal": "Choose an installed terminal. System default follows the .command association and falls back to Terminal.app.",
+  "terminal.default": "System default",
+  "error.missing": "Terminal unavailable. Choose an installed terminal in plugin settings.",
+  "error.path": "Select an existing local file or folder.",
+  "error.failed": "Could not detect or open the terminal."
+}

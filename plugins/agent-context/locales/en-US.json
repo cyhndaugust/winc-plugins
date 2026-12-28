@@ -1,0 +1,4 @@
+{
+  "plugin.name": "Agent Context",
+  "plugin.description": "Share the current selection or line with Codex and Claude Code when submitting a prompt."
+}

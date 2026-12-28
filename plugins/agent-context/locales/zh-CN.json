@@ -1,0 +1,4 @@
+{
+  "plugin.name": "Agent Context",
+  "plugin.description": "向 Codex 或 Claude Code 提问时，自动附上当前选区或光标所在行。"
+}

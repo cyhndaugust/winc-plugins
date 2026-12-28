@@ -1,0 +1,21 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "code",
+  "id": "im7daniel.agent-context",
+  "name": "%plugin.name%",
+  "description": "%plugin.description%",
+  "version": "0.1.1",
+  "winc": ">=0.4.0",
+  "permissions": [
+    { "kind": "process", "command": "python3" },
+    { "kind": "file", "scope": "workspace" }
+  ],
+  "main": {
+    "command": "python3 ${plugin:dir}/main.py",
+    "platforms": ["macos", "linux"],
+    "documents": ["*"],
+    "files": ["hook.py", "setup.py"]
+  },
+  "contributes": {}
+}

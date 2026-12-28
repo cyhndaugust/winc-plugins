@@ -29,7 +29,7 @@ jobs:
         if: matrix.target == 'macos-x64'
         run: |
           python -m PyInstaller --onefile --workpath build-arm64 --target-arch arm64 --name agent-context --distpath arm64 plugins/agent-context/main.py
-          lipo -verify_arch arm64 arm64/agent-context
+          lipo arm64/agent-context -verify_arch arm64
           zip -j agent-context-macos-arm64.zip arm64/agent-context
       - uses: actions/upload-artifact@v4
         with:

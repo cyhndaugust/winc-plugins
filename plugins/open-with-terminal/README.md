@@ -6,7 +6,7 @@ For local macOS projects in Winc 0.3.1030 or later. Requires Node.js (tested wit
 
 1. In Settings → Plugins → Add Plugin → Load Development Plugin, select this folder.
 2. In the plugin settings, open **Terminal** to discover installed apps. Choose System default, Terminal, iTerm2, Ghostty, Rex or Warp. Reopen the list after installing a terminal.
-3. Right-click a folder to open it, or use **Open with Terminal** on a file, editor or tab to open its parent directory. The tab bar button does the same. For example, opening `src/main.ts` starts the terminal in `src`. Use **Open Project in Terminal** on the project name for the root.
+3. Right-click a folder to open it, or use **Open with Terminal** on a file, editor or tab to open its parent directory. For example, opening `src/main.ts` starts the terminal in `src`. Use **Open Project in Terminal** on the project name for the root.
 
 System default uses the macOS handler for `.command` files when it is a supported installed terminal, otherwise Terminal.app. If a selected app is removed, choose another in settings.
 

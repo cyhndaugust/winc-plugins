@@ -58,9 +58,6 @@
     "menus": [
       { "command": "open", "where": ["file", "folder", "tab", "editor", "selection"] },
       { "command": "project", "where": ["project"] }
-    ],
-    "buttons": [
-      { "command": "open", "where": "tabBar", "title": "%command.open%", "icon": "icons/terminal.svg" }
     ]
   }
 }

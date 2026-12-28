@@ -8,8 +8,8 @@ Select code in Winc, switch to Codex or Claude Code in the same project and ask 
 
 Requires macOS or Linux, Winc 0.4.0+, Python 3.9+ on PATH and a client supporting UserPromptSubmit.
 
-1. In Winc, use Settings → Plugins → Add Plugin to install the ZIP or load this directory as a development plugin. Enable it and approve python3 and workspace file access. Open a project folder and a text file.
-2. Run the following in this directory or the extracted ZIP directory containing setup.py. Replace both with codex or claude for just one client.
+1. Install Agent Context from the Winc marketplace (requires a version newer than 0.4.0). For local development, download the [release ZIP](https://github.com/cyhndaugust/winc-plugins/releases/tag/agent-context-v0.1.2) for your OS and architecture, verify its SHA-256 against plugin.json and extract it into `.winc-bin/` in the plugin directory before loading the development plugin. Enable it and approve agent-context and workspace file access. Open a project folder and a text file.
+2. Run the following in the plugin directory containing [setup.py and hook.py](https://github.com/cyhndaugust/winc-plugins/tree/agent-context-v0.1.2/plugins/agent-context). Replace both with codex or claude for just one client.
 
    ```sh
    python3 setup.py both

@@ -8,8 +8,8 @@
 
 需要 macOS 或 Linux、Winc 0.4.0+、PATH 中的 Python 3.9+，以及支持 UserPromptSubmit 的客户端。
 
-1. 在 Winc 的「设置 → 插件 → 添加插件」中选择 ZIP，或加载本目录作为开发插件。启用并批准运行 python3 和读取工作区文件。在 Winc 中打开项目文件夹和一个文本文件。
-2. 在本目录运行以下命令。也可先解压 ZIP 再进入包含 setup.py 的目录。只接入一个客户端时可将 both 换成 codex 或 claude。
+1. 在 Winc 插件市场安装 Agent Context（需要高于 0.4.0 的版本）。本地开发时，从[发行页](https://github.com/cyhndaugust/winc-plugins/releases/tag/agent-context-v0.1.2)下载对应系统和架构的 ZIP，核对 plugin.json 中的 SHA-256，解压到插件目录下的 `.winc-bin/`，再加载开发插件。启用插件并批准运行 agent-context 和读取工作区文件。打开项目文件夹和一个文本文件。
+2. 在包含 [setup.py 和 hook.py](https://github.com/cyhndaugust/winc-plugins/tree/agent-context-v0.1.2/plugins/agent-context) 的插件目录中运行以下命令。只接入一个客户端时可将 both 换成 codex 或 claude。
 
    ```sh
    python3 setup.py both

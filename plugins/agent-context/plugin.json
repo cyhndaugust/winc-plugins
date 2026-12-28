@@ -9,12 +9,34 @@
   "license": "MIT",
   "winc": ">=0.4.0",
   "permissions": [
-    { "kind": "process", "command": "python3" },
+    { "kind": "process", "command": "${plugin:dir}/.winc-bin/agent-context" },
     { "kind": "file", "scope": "workspace" }
   ],
   "main": {
-    "command": "python3 ${plugin:dir}/main.py",
+    "command": "${plugin:dir}/.winc-bin/agent-context",
     "platforms": ["macos", "linux"],
+    "binaries": {
+      "linux-arm64": {
+        "url": "https://github.com/cyhndaugust/winc-plugins/releases/download/agent-context-v0.1.2/agent-context-linux-arm64.zip",
+        "sha256": "19a220491aba9257429f95447e3efe414684942705a285483442e831b09e4a0a",
+        "size": 19096377
+      },
+      "linux-x64": {
+        "url": "https://github.com/cyhndaugust/winc-plugins/releases/download/agent-context-v0.1.2/agent-context-linux-x64.zip",
+        "sha256": "02dc44b8625b83ff1ea3774cb7ed246b54aceb7ed71a82e4e2ecba8f08817026",
+        "size": 19948901
+      },
+      "macos-arm64": {
+        "url": "https://github.com/cyhndaugust/winc-plugins/releases/download/agent-context-v0.1.2/agent-context-macos-arm64.zip",
+        "sha256": "c766c363987d112bfd28e6a2d478a47701b39f42cfe15fd969bbb241d4d9ae20",
+        "size": 7179583
+      },
+      "macos-x64": {
+        "url": "https://github.com/cyhndaugust/winc-plugins/releases/download/agent-context-v0.1.2/agent-context-macos-x64.zip",
+        "sha256": "d01727874a96959cfdc7e5ac1761e8ecf2b08a124bd76dbe9d0dcc83a3a49ad8",
+        "size": 7789028
+      }
+    },
     "documents": ["*"],
     "files": ["hook.py", "setup.py"]
   },

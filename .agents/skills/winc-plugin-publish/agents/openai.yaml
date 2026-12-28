@@ -1,0 +1,4 @@
+interface:
+  display_name: "Winc 插件发布"
+  short_description: "预检 Winc 插件，提交首次收录或版本更新并核对市场状态"
+  default_prompt: "用 $winc-plugin-publish 检查指定插件的发布条件和市场状态，先不提交。"

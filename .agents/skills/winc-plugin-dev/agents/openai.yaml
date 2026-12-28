@@ -1,0 +1,4 @@
+interface:
+  display_name: "Winc 插件开发"
+  short_description: "创建和迁移 Winc 插件，验证命令、权限及文本处理并打包"
+  default_prompt: "用 $winc-plugin-dev 在我的 Winc 插件仓库中开发一个插件，完成测试和本地打包。"

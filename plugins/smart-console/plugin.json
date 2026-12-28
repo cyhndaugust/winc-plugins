@@ -6,6 +6,7 @@
   "name": "Smart Console",
   "description": "选中变量，在下一行插入调试日志。支持 JS、TS、Python、Rust 和 Go。",
   "version": "0.1.0",
+  "license": "MIT",
   "winc": ">=0.3.1030",
   "permissions": [
     { "kind": "process", "command": "node", "args": ["${plugin:dir}/insert.cjs"] }

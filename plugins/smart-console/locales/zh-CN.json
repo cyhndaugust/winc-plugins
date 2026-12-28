@@ -3,5 +3,13 @@
   "command.insert": "Smart Console：插入调试日志",
   "error.file": "暂不支持此文件类型",
   "error.selection": "请选中单行变量或属性，例如 order.id",
-  "error.expression": "请选择变量或点分属性，不支持函数调用和复杂表达式"
+  "error.expression": "请选择变量或点分属性，不支持函数调用和复杂表达式",
+  "setting.template": "JS/TS 日志文案",
+  "hint.template": "支持 {icon}、{file}、{line}、{name}。留空只打印值。",
+  "setting.icons": "JS/TS 图标",
+  "setting.fontColors": "JS/TS 文字颜色",
+  "setting.backgroundColors": "JS/TS 背景颜色",
+  "setting.style": "JS/TS 文案样式（CSS）",
+  "hint.style": "例如 font-size:16px;font-weight:bold，优先于上方颜色设置。",
+  "hint.list": "用英文逗号分隔多个选项，每次插入随机选一个。"
 }

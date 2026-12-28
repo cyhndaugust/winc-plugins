@@ -3,5 +3,13 @@
   "command.insert": "Smart Console: Insert Debug Log",
   "error.file": "Smart Console does not support this file type.",
   "error.selection": "Select a variable or property on one line, such as order.id.",
-  "error.expression": "Select a variable or a dot-separated property. Calls and complex expressions are not supported."
+  "error.expression": "Select a variable or a dot-separated property. Calls and complex expressions are not supported.",
+  "setting.template": "JS/TS log label",
+  "hint.template": "Use {icon}, {file}, {line} and {name}. Leave blank to log only the value.",
+  "setting.icons": "JS/TS icons",
+  "setting.fontColors": "JS/TS text colors",
+  "setting.backgroundColors": "JS/TS background colors",
+  "setting.style": "JS/TS label CSS",
+  "hint.style": "Example: font-size:16px;font-weight:bold. Applied after the colors.",
+  "hint.list": "Separate choices with commas. One is picked at random per insertion."
 }

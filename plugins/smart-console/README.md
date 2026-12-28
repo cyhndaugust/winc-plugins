@@ -20,6 +20,26 @@ The log keeps the original indentation. The file name and line number refer to t
 | Rust | `dbg!(&user);` |
 | Go | `fmt.Printf("user: %+v\n", user)` |
 
+## Customize JS/TS logs
+
+Open **Settings → Plugins → Smart Console**. Changes apply to the next insertion.
+
+| Setting | Example |
+| --- | --- |
+| JS/TS log label | `Line:{line} {icon} Order {name}` |
+| JS/TS icons | `🍏,🍎` |
+| JS/TS text colors | `#fff` |
+| JS/TS background colors | `#333` |
+| JS/TS label CSS | `font-size:16px` |
+
+The default label is `{icon} [{file}:{line}] {name}:`. Remove any placeholder to hide the icon, file name, selection line number or variable name. Clear the label to log only the value. Each insertion picks one entry at random from each comma-separated list of icons and colors. Put color functions containing commas in the CSS field.
+
+Selecting `user.id` on line 8 might produce the following code. The plugin adds `%c` automatically to style only the label in consoles that support it.
+
+```js
+console.log('%cLine:8 🍏 Order user.id', 'color:#fff;background:#333;font-size:16px', user.id)
+```
+
 ## Installation
 
 1. Use Winc 0.3.1030 or later with Node.js on Winc's PATH. Node.js 22 is recommended.

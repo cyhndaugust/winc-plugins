@@ -5,16 +5,46 @@ const messages = /^zh(?:[-_]|$)/i.test(process.env.SMART_CONSOLE_LOCALE)
   ? require('./locales/zh-CN.json')
   : require('./locales/en-US.json')
 
+function pick(list = '') {
+  const choices = list.split(',').map(item => item.trim()).filter(Boolean)
+  return choices[Math.floor(Math.random() * choices.length)] ?? ''
+}
+
+function quote(text) {
+  return "'" + JSON.stringify(text).slice(1, -1).replaceAll("'", "\\'") + "'"
+}
+
+function javascriptLog(file, line, name) {
+  const env = process.env
+  const template = env.SMART_CONSOLE_TEMPLATE ?? '{icon} [{file}:{line}] {name}:'
+  const fields = { icon: pick(env.SMART_CONSOLE_ICONS ?? '🚀'), file: basename(file), line, name }
+  const label = template.replace(/\{(icon|file|line|name)\}/g, (_, key) => fields[key]).trim()
+  if (!label) return `console.log(${name})`
+
+  const color = pick(env.SMART_CONSOLE_FONT_COLORS)
+  const background = pick(env.SMART_CONSOLE_BACKGROUND_COLORS)
+  const style = [
+    color && `color:${color}`,
+    background && `background:${background}`,
+    env.SMART_CONSOLE_STYLE?.trim()
+  ].filter(Boolean).join(';')
+
+  // 文案中的格式符可能消耗后面的变量参数。
+  const literal = /%[%a-zA-Z]/.test(label)
+  const args = [quote((style ? '%c' : '') + (literal ? '%s' : label))]
+  if (style) args.push(quote(style))
+  if (literal) args.push(quote(label))
+  return `console.log(${args.join(', ')}, ${name})`
+}
+
 function logStatement(file, line, name) {
   switch (extname(file).toLowerCase()) {
     case '.py': return `print(f'{${name}=}')`
     case '.rs': return `dbg!(&${name});`
     case '.go': return `fmt.Printf("${name}: %+v\\n", ${name})`
     case '.js': case '.jsx': case '.mjs': case '.cjs':
-    case '.ts': case '.tsx': case '.mts': case '.cts': {
-      const label = JSON.stringify(`🚀 [${basename(file)}:${line}] ${name}:`).slice(1, -1).replaceAll("'", "\\'")
-      return `console.log('${label}', ${name})`
-    }
+    case '.ts': case '.tsx': case '.mts': case '.cts':
+      return javascriptLog(file, line, name)
     default: throw new Error(messages['error.file'])
   }
 }

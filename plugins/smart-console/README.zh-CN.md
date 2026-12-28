@@ -20,6 +20,26 @@ console.log('🚀 [order-detail.ts:128] orderInfo:', orderInfo)
 | Rust | `dbg!(&user);` |
 | Go | `fmt.Printf("user: %+v\n", user)` |
 
+## 自定义 JS/TS 日志
+
+在「设置 → 插件 → Smart Console」中修改以下选项，下次插入时生效。
+
+| 设置 | 示例 |
+| --- | --- |
+| JS/TS 日志文案 | `Line:{line} {icon} 订单 {name}` |
+| JS/TS 图标 | `🍏,🍎` |
+| JS/TS 文字颜色 | `#fff` |
+| JS/TS 背景颜色 | `#333` |
+| JS/TS 文案样式（CSS） | `font-size:16px` |
+
+文案默认是 `{icon} [{file}:{line}] {name}:`。删除对应占位符即可隐藏图标、文件名、选区行号或变量名。清空文案则只打印值。图标和两种颜色均可用英文逗号分隔，每次插入各随机选一个。含逗号的颜色函数请直接写在 CSS 中。
+
+例如在第 8 行选中 `user.id`，可能生成以下代码。插件自动添加 `%c`，样式仅作用于支持它的控制台中的文案。
+
+```js
+console.log('%cLine:8 🍏 订单 user.id', 'color:#fff;background:#333;font-size:16px', user.id)
+```
+
 ## 安装
 
 1. 使用 Winc 0.3.1030 或以上版本，确保 Winc 能在 PATH 中找到 Node.js（建议 22）。

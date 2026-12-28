@@ -12,6 +12,13 @@
     { "kind": "process", "command": "node", "args": ["${plugin:dir}/insert.cjs"] }
   ],
   "contributes": {
+    "settings": [
+      { "key": "template", "type": "string", "default": "{icon} [{file}:{line}] {name}:", "title": "%setting.template%", "description": "%hint.template%" },
+      { "key": "icons", "type": "string", "default": "🚀", "title": "%setting.icons%", "description": "%hint.list%" },
+      { "key": "fontColors", "type": "string", "default": "", "title": "%setting.fontColors%", "description": "%hint.list%" },
+      { "key": "backgroundColors", "type": "string", "default": "", "title": "%setting.backgroundColors%", "description": "%hint.list%" },
+      { "key": "style", "type": "string", "default": "", "title": "%setting.style%", "description": "%hint.style%" }
+    ],
     "commands": [
       {
         "id": "insert",
@@ -23,7 +30,14 @@
           "${selection:startLine}", "${selection:startColumn}",
           "${selection:endLine}", "${selection:endColumn}"
         ],
-        "env": { "SMART_CONSOLE_LOCALE": "${app:locale}" },
+        "env": {
+          "SMART_CONSOLE_LOCALE": "${app:locale}",
+          "SMART_CONSOLE_TEMPLATE": "${setting:template}",
+          "SMART_CONSOLE_ICONS": "${setting:icons}",
+          "SMART_CONSOLE_FONT_COLORS": "${setting:fontColors}",
+          "SMART_CONSOLE_BACKGROUND_COLORS": "${setting:backgroundColors}",
+          "SMART_CONSOLE_STYLE": "${setting:style}"
+        },
         "shell": false,
         "in": "background",
         "save": "none",

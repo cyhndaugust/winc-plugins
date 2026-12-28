@@ -1,0 +1,52 @@
+name: Agent Context binaries
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, target: linux-x64}
+          - {os: ubuntu-22.04-arm, target: linux-arm64}
+          - {os: macos-15, target: macos-arm64}
+          - {os: macos-15-intel, target: macos-x64}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install pyinstaller==6.16.0
+          python -m PyInstaller --onefile --name agent-context plugins/agent-context/main.py
+          AGENT_CONTEXT_BIN="$PWD/dist/agent-context" python -B tests/agent_context.py
+          zip -j agent-context-${{ matrix.target }}.zip dist/agent-context
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: '*.zip'
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version plugins/agent-context/plugin.json)
+          gh release create "agent-context-v$version" dist/*.zip --target "$GITHUB_SHA" \
+            --title "Agent Context $version" --notes "Winc Agent Context binaries for macOS and Linux. [Build](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"

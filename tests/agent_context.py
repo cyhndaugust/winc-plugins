@@ -75,14 +75,16 @@ class AgentContext(unittest.TestCase):
             p.stdin.close()
             return p
 
-        with subprocess.Popen([sys.executable, plugin / "main.py"], env=self.env,
+        binary = os.getenv("AGENT_CONTEXT_BIN")
+        command = [binary] if binary else [sys.executable, plugin / "main.py"]
+        with subprocess.Popen(command, env=self.env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as winc:
             def send(**msg):
                 body = json.dumps(msg).encode()
                 winc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
 
             def receive():
-                self.assertTrue(select.select([winc.stdout], [], [], 2)[0])
+                self.assertTrue(select.select([winc.stdout], [], [], 10 if binary else 2)[0])
                 return main.read_message(winc.stdout)
 
             try:

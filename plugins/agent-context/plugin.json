@@ -6,6 +6,7 @@
   "name": "%plugin.name%",
   "description": "%plugin.description%",
   "version": "0.1.2",
+  "license": "MIT",
   "winc": ">=0.4.0",
   "permissions": [
     { "kind": "process", "command": "python3" },

@@ -6,6 +6,7 @@
   "name": "%plugin.name%",
   "description": "%plugin.description%",
   "version": "0.1.0",
+  "license": "MIT",
   "winc": ">=0.3.1030",
   "permissions": [
     { "kind": "process", "command": "node", "args": ["${plugin:dir}/terminal.cjs"] }

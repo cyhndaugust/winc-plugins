@@ -1,10 +1,12 @@
 # Winc Plugins
 
-每个插件独立放在 `plugins/<插件名>/`，可以单独加载或打包。
+English · [简体中文](README.zh-CN.md)
 
-- [Smart Console](plugins/smart-console/README.zh-CN.md) · [English](plugins/smart-console/README.md) · 在选中变量的下一行插入调试日志。
+Each plugin lives in its own `plugins/<name>/` directory. You can load or package each one independently.
 
-在仓库根目录运行以下命令。开发环境使用 Winc 0.3.1030 和 Node.js 22，无需安装 npm 依赖。
+- [Smart Console](plugins/smart-console/README.md) · [简体中文](plugins/smart-console/README.zh-CN.md) · Insert a debug log on the line below the selected variable.
+
+Run these commands from the repository root. The development environment uses Winc 0.3.1030 and Node.js 22. No npm dependencies are required.
 
 ```sh
 node --test tests/*.test.cjs

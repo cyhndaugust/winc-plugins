@@ -11,7 +11,6 @@ jobs:
         include:
           - {os: ubuntu-22.04, target: linux-x64}
           - {os: ubuntu-22.04-arm, target: linux-arm64}
-          - {os: macos-latest, target: macos-arm64}
           - {os: macos-15-intel, target: macos-x64}
     runs-on: ${{ matrix.os }}
     steps:
@@ -26,6 +25,12 @@ jobs:
           python -m PyInstaller --onefile --name agent-context plugins/agent-context/main.py
           AGENT_CONTEXT_BIN="$PWD/dist/agent-context" python -B tests/agent_context.py
           zip -j agent-context-${{ matrix.target }}.zip dist/agent-context
+      - name: Cross-build Apple silicon with universal2 Python
+        if: matrix.target == 'macos-x64'
+        run: |
+          python -m PyInstaller --onefile --workpath build-arm64 --target-arch arm64 --name agent-context --distpath arm64 plugins/agent-context/main.py
+          lipo -verify_arch arm64 arm64/agent-context
+          zip -j agent-context-macos-arm64.zip arm64/agent-context
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}

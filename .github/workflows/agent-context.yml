@@ -11,7 +11,7 @@ jobs:
         include:
           - {os: ubuntu-22.04, target: linux-x64}
           - {os: ubuntu-22.04-arm, target: linux-arm64}
-          - {os: macos-15, target: macos-arm64}
+          - {os: macos-latest, target: macos-arm64}
           - {os: macos-15-intel, target: macos-x64}
     runs-on: ${{ matrix.os }}
     steps:

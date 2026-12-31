@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add Antigravity App support via `python3 setup.py antigravity`.
+
 ## 0.1.2
 
 - Match the agent working directory even when the Winc window is in the background. Rerun setup to update the hook.

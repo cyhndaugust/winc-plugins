@@ -22,6 +22,7 @@ class AgentContext(unittest.TestCase):
         self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / ".config"),
                         CODEX_HOME=str(self.home / ".codex"),
                         CLAUDE_CONFIG_DIR=str(self.home / ".claude"))
+        self.antigravity = self.home / ".gemini/config/plugins/winc-agent-context"
         self.editor = dict(path=str(self.root / "a.ts"), text="prefix🚀中文\r\nnext!\r\n",
                            modified=True, selections=[dict(start=dict(line=1, column=7),
                                                            end=dict(line=2, column=5))])
@@ -58,6 +59,7 @@ class AgentContext(unittest.TestCase):
         path.write_text(json.dumps(existing))
         for _ in range(2):
             self.assertEqual(setup().returncode, 0)
+        self.assertFalse(self.antigravity.exists())
         for config in (path, self.home / ".claude/settings.json"):
             items = json.loads(config.read_text())["hooks"]["UserPromptSubmit"]
             self.assertEqual(sum("hook.py" in item["hooks"][0]["command"] for item in items), 1)
@@ -67,9 +69,37 @@ class AgentContext(unittest.TestCase):
         self.assertNotEqual(setup().returncode, 0)
         self.assertEqual(path.read_text(), "{broken")
 
+    def test_antigravity_setup(self):
+        def setup(*args):
+            return subprocess.run([sys.executable, plugin / "setup.py", "antigravity", *args],
+                                  env=self.env, capture_output=True)
+
+        for _ in range(2):
+            self.assertEqual(setup().returncode, 0)
+        self.assertFalse((self.home / ".codex/hooks.json").exists())
+        self.assertFalse((self.home / ".claude/settings.json").exists())
+        for name in ("plugin", "hooks"):
+            data = json.loads((self.antigravity / f"{name}.json").read_text())
+            self.assertEqual(data["$schema"], f"https://agent-plugins.org/schemas/1.1.0/{name}.schema.json")
+        self.assertEqual(setup("--remove").returncode, 0)
+        self.assertFalse(self.antigravity.exists())
+        self.antigravity.mkdir()
+        path = self.antigravity / "plugin.json"
+        path.write_text("{}")
+        for args in ([], ["--remove"]):
+            self.assertNotEqual(setup(*args).returncode, 0)
+            self.assertEqual(path.read_text(), "{}")
+
     def test_prompt(self):
-        def hook(cwd):
-            p = subprocess.Popen([sys.executable, "-I", plugin / "hook.py"], env=self.env,
+        subprocess.run([sys.executable, plugin / "setup.py", "antigravity"], env=self.env,
+                       check=True, capture_output=True)
+        config = json.loads((self.antigravity / "hooks.json").read_text())
+        handler, = config["hooks"]["UserPromptSubmit"]
+        portable = [handler["command"], *handler["args"]]
+
+        def hook(cwd, cmd=None):
+            p = subprocess.Popen(cmd or [sys.executable, "-I", plugin / "hook.py"], env=self.env,
+                                 cwd=self.antigravity,
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             p.stdin.write(json.dumps(dict(cwd=str(cwd), hook_event_name="UserPromptSubmit")).encode())
             p.stdin.close()
@@ -95,6 +125,8 @@ class AgentContext(unittest.TestCase):
                 state.parent.mkdir(parents=True)
                 other = self.home / "other"
                 other.mkdir()
+                with hook(other, portable) as client:
+                    self.assertEqual(client.stdout.read(), b"")
                 with hook(other) as client:
                     self.assertEqual(client.stdout.read(), b"")
                 with hook(self.home) as client:
@@ -118,6 +150,11 @@ class AgentContext(unittest.TestCase):
                         self.assertEqual(value["text"], text)
                         self.assertEqual(value["kind"], kind)
                         self.assertTrue(value["modified"])
+                    with hook(subdir, portable) as client:
+                        request = receive()
+                        self.assertEqual(request["method"], "winc/getEditor")
+                        send(id=request["id"], result=self.editor)
+                        self.assertEqual(json.load(client.stdout), {"additional_context": output["additionalContext"]})
                     sel = self.editor["selections"][0]
                     sel["end"] = sel["start"]
                 send(method="winc/activeEditorChanged", params={"document": None})

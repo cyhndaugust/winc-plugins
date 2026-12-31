@@ -18,6 +18,45 @@ files = {
 }
 
 
+def configure_antigravity(remove):
+    root = home / ".gemini/config/plugins/winc-agent-context"
+    schema = "https://agent-plugins.org/schemas/1.1.0/"
+    manifests = {
+        "plugin.json": {
+            "$schema": schema + "plugin.schema.json",
+            "name": root.name,
+            "version": "1.0.0",
+            "description": "Attach the Winc selection or current line to prompts.",
+        },
+        "hooks.json": {
+            "$schema": schema + "hooks.schema.json",
+            "hooks": {"UserPromptSubmit": [
+                {"command": "python3", "args": ["-I", str(target), "--antigravity"]}
+            ]},
+        },
+    }
+    if root.is_symlink():
+        sys.exit(f"Refusing to modify symlink: {root}")
+    if root.exists():
+        # Only remove files that still match our installation.
+        for name, expected in manifests.items():
+            path = root / name
+            if path.is_symlink() or not path.is_file() or json.loads(path.read_bytes()) != expected:
+                sys.exit(f"Unexpected Antigravity configuration: {path}")
+        if remove:
+            for name in manifests:
+                (root / name).unlink()
+            if not any(root.iterdir()):
+                root.rmdir()
+    elif not remove:
+        root.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
+            for name, data in manifests.items():
+                (Path(tmp) / name).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            Path(tmp).rename(root)
+    print(root)
+
+
 def configure(path, remove):
     if path.is_symlink():
         raise ValueError(path)
@@ -54,7 +93,7 @@ def configure(path, remove):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("agent", choices=["codex", "claude", "both"])
+    parser.add_argument("agent", choices=["codex", "claude", "both", "antigravity"])
     parser.add_argument("--remove", action="store_true")
     args = parser.parse_args()
     os.umask(0o077)
@@ -63,6 +102,8 @@ if __name__ == "__main__":
         if directory.is_symlink() or directory.stat().st_mode & 0o077 or target.is_symlink():
             sys.exit(str(directory))
         shutil.copyfile(Path(__file__).with_name("hook.py"), target)
+    if args.agent == "antigravity":
+        configure_antigravity(args.remove)
     for name, path in files.items():
         if args.agent in (name, "both"):
             configure(path, args.remove)

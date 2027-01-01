@@ -482,13 +482,21 @@ test('desynced document recovers on save and serial queue deduplicates pending l
     const diag1 = await srv.waitFor((m) => m.method === 'winc/setDiagnostics' && m.params.files[0]?.revision === 1);
     assert.equal(diag1.params.files[0].items.length, 1);
 
-    // Force desync with wrong baseRevision
+    // Force desync with wrong baseRevision -> clears stale diagnostics and status immediately
     srv.send('winc/documentChanged', {
       document: 1,
       baseRevision: 99,
       revision: 2,
       changes: [{ start: { line: 1, column: 1 }, end: { line: 1, column: 4 }, text: 'const' }],
     });
+    await srv.waitFor(
+      (m) =>
+        m.method === 'winc/setDiagnostics' &&
+        m.params.files[0]?.path === filePath &&
+        m.params.files[0]?.revision === undefined &&
+        m.params.files[0]?.items.length === 0
+    );
+    await srv.waitFor((m) => m.method === 'winc/setStatus' && m.params.text === null);
 
     // Save clean content on disk -> should recover from desync and clear diagnostics
     fs.writeFileSync(filePath, 'const a = 1;\n');
@@ -510,5 +518,127 @@ test('desynced document recovers on save and serial queue deduplicates pending l
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
     fs.rmSync(countFile, { force: true });
+  }
+});
+
+test('EslintCache invalidates when ancestor config outside workspace changes and supports ESLint 9 loadESLint', async () => {
+  const outerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'winc-eslint-outer-'));
+  try {
+    const outerCfg = path.join(outerDir, '.eslintrc.json');
+    fs.writeFileSync(outerCfg, '{"rules":{"no-debugger":"error"}}');
+
+    const projectDir = path.join(outerDir, 'project');
+    const eslintDir = path.join(projectDir, 'node_modules', 'eslint');
+    fs.mkdirSync(eslintDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(eslintDir, 'package.json'),
+      JSON.stringify({ name: 'eslint', version: '9.0.0', main: 'index.js' })
+    );
+    fs.writeFileSync(
+      path.join(eslintDir, 'index.js'),
+      `
+        let seq = 0;
+        class FlatESLint {
+          constructor(opts) {
+            this.id = ++seq;
+            this.cwd = opts.cwd;
+            this.flat = true;
+          }
+        }
+        async function loadESLint(opts) {
+          return class extends FlatESLint {
+            constructor(innerOpts) { super({ ...opts, ...innerOpts }); }
+          };
+        }
+        module.exports = { loadESLint };
+      `
+    );
+    const flatCfg = path.join(projectDir, 'eslint.config.mjs');
+    fs.writeFileSync(flatCfg, 'export default [];\n');
+    const filePath = path.join(projectDir, 'index.js');
+    fs.writeFileSync(filePath, 'debugger;\n');
+
+    const cache = new EslintCache();
+    const first = await cache.get(filePath, projectDir);
+    assert.equal(first.version, '9.0.0');
+    assert.equal(first.eslint.flat, true);
+
+    // Changing ancestor config outside workspaceRoot must invalidate cache to match ESLint cascading
+    fs.writeFileSync(outerCfg, '{"rules":{"no-debugger":"off"}}');
+    const t1 = new Date(Date.now() + 2000);
+    fs.utimesSync(outerCfg, t1, t1);
+    const second = await cache.get(filePath, projectDir);
+    assert.notEqual(second.eslint.id, first.eslint.id);
+
+    // Changing eslint.config.mjs also invalidates cache
+    fs.writeFileSync(flatCfg, 'export default [{ rules: {} }];\n');
+    const t2 = new Date(Date.now() + 4000);
+    fs.utimesSync(flatCfg, t2, t2);
+    const third = await cache.get(filePath, projectDir);
+    assert.notEqual(third.eslint.id, second.eslint.id);
+  } finally {
+    fs.rmSync(outerDir, { recursive: true, force: true });
+  }
+});
+
+test('reused document ID does not receive diagnostics or status from closed document', async () => {
+  const tmpDir = createMockProject(`
+    class ESLint {
+      async isPathIgnored() { return false; }
+      async lintText(code, opts) {
+        if (opts.filePath.endsWith('old.js')) {
+          await new Promise((r) => setTimeout(r, 120));
+          return [{
+            messages: [{ line: 1, column: 1, severity: 2, message: 'Old error', ruleId: 'no-debugger' }]
+          }];
+        }
+        return [{ messages: [] }];
+      }
+    }
+    module.exports = { ESLint };
+  `);
+  const oldPath = path.join(tmpDir, 'old.js');
+  const newPath = path.join(tmpDir, 'new.js');
+  fs.writeFileSync(oldPath, 'debugger;\n');
+  fs.writeFileSync(newPath, 'const ok = 1;\n');
+
+  const srv = spawnServer();
+  try {
+    srv.send('winc/initialize', { workspace: { path: tmpDir }, settings: { enabled: true, debounceMs: 0 } });
+    srv.send('winc/documentOpened', {
+      document: 1,
+      revision: 1,
+      path: oldPath,
+      language: 'javascript',
+      text: 'debugger;\n',
+    });
+
+    await new Promise((r) => setTimeout(r, 25));
+    srv.send('winc/documentClosed', { document: 1 });
+    srv.send('winc/documentOpened', {
+      document: 1,
+      revision: 1,
+      path: newPath,
+      language: 'javascript',
+      text: 'const ok = 1;\n',
+    });
+
+    await srv.waitFor(
+      (m) => m.method === 'winc/setDiagnostics' && m.params.files[0]?.path === newPath && m.params.files[0]?.revision === 1
+    );
+    await new Promise((r) => setTimeout(r, 180));
+
+    const leakedOldDiag = srv.received.find(
+      (m) =>
+        m.method === 'winc/setDiagnostics' &&
+        m.params.files?.some((f) => f.path === oldPath && f.items.length > 0)
+    );
+    const leakedErrorStatus = srv.received.find((m) => m.method === 'winc/setStatus' && m.params.text === 'ESLint 1E');
+    assert.equal(leakedOldDiag, undefined);
+    assert.equal(leakedErrorStatus, undefined);
+
+    await srv.close();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

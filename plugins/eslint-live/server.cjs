@@ -175,11 +175,9 @@ function hasEslintConfig(dir) {
   return false;
 }
 
-function getConfigSignature(startDir, stopDir = null) {
+function getConfigSignature(startDir) {
   const parts = [];
   let dir = path.resolve(startDir);
-  const boundary = stopDir ? path.resolve(stopDir) : null;
-  const enforceBoundary = boundary && isInsideDir(dir, boundary);
   for (;;) {
     for (const name of SIGNATURE_FILES) {
       const p = path.join(dir, name);
@@ -188,7 +186,6 @@ function getConfigSignature(startDir, stopDir = null) {
         parts.push(`${dir}/${name}:${st.mtimeMs}:${st.size}`);
       } catch (_) {}
     }
-    if (enforceBoundary && dir === boundary) break;
     const parent = path.dirname(dir);
     if (parent === dir) break;
     dir = parent;
@@ -207,7 +204,7 @@ function resolveEslintContext(filePath, workspaceRoot = null) {
   if (!eslintPkgDir) return null;
   const configDir = findUp(startDir, hasEslintConfig, stopDir);
   const cwd = configDir || eslintPkgDir;
-  return { eslintPkgDir, cwd, stopDir };
+  return { eslintPkgDir, cwd };
 }
 
 class EslintCache {
@@ -224,7 +221,8 @@ class EslintCache {
     const ctx = resolveEslintContext(filePath, workspaceRoot);
     if (!ctx) return null;
     const key = `${ctx.eslintPkgDir}::${ctx.cwd}`;
-    const sig = getConfigSignature(ctx.cwd, ctx.stopDir);
+    // ESLint 8 cascades .eslintrc.* above workspaceRoot unless root:true is set, so watch all ancestor configs.
+    const sig = getConfigSignature(ctx.cwd);
     const cached = this.entries.get(key);
     if (cached && cached.sig === sig) {
       // Refresh LRU order.
@@ -347,21 +345,21 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
     }
   }
 
-  async function lintDocument(docId, expectedEpoch) {
+  async function lintDocument(docId, targetDoc, expectedEpoch) {
     if (expectedEpoch !== workspaceEpoch) return;
-    const doc = docs.get(docId);
-    if (!doc) return;
-    doc.queued = false;
-    if (!settings.enabled || doc.desynced || !doc.path) return;
-    const { path: filePath, revision, text } = doc;
-    const isStillCurrent = () => {
-      if (!settings.enabled || expectedEpoch !== workspaceEpoch) return false;
-      const latest = docs.get(docId);
-      return Boolean(latest && latest.revision === revision && !latest.desynced);
-    };
+    if (docs.get(docId) !== targetDoc) return;
+    targetDoc.queued = false;
+    if (!settings.enabled || targetDoc.desynced || !targetDoc.path) return;
+    const { path: filePath, revision, text } = targetDoc;
+    const isStillCurrent = () =>
+      settings.enabled &&
+      expectedEpoch === workspaceEpoch &&
+      docs.get(docId) === targetDoc &&
+      targetDoc.revision === revision &&
+      !targetDoc.desynced;
 
     if (Buffer.byteLength(text, 'utf8') > MAX_FILE_BYTES) {
-      doc.status = null;
+      targetDoc.status = null;
       publish(filePath, revision, []);
       if (docId === activeDocId) updateStatusBar();
       return;
@@ -372,8 +370,7 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
       const entry = await cache.get(filePath, workspaceRoot);
       if (!isStillCurrent()) return;
       if (!entry) {
-        const latest = docs.get(docId);
-        latest.status = null;
+        targetDoc.status = null;
         publish(filePath, revision, []);
         if (docId === activeDocId) updateStatusBar();
         return;
@@ -391,8 +388,7 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
         }
         if (typeof eslint.isPathIgnored === 'function' && (await eslint.isPathIgnored(filePath))) {
           if (isStillCurrent()) {
-            const latest = docs.get(docId);
-            latest.status = null;
+            targetDoc.status = null;
             publish(filePath, revision, []);
             if (docId === activeDocId) updateStatusBar();
           }
@@ -400,7 +396,6 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
         }
         const results = await eslint.lintText(text, { filePath });
         if (!isStillCurrent()) return;
-        const latest = docs.get(docId);
         const messages = results && results[0] && Array.isArray(results[0].messages) ? results[0].messages : [];
         const items = toWincDiagnostics(messages, text);
         let errors = 0;
@@ -409,7 +404,7 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
           if (item.severity === 'error') errors++;
           else warnings++;
         }
-        latest.status = {
+        targetDoc.status = {
           kind: 'ok',
           errors,
           warnings,
@@ -429,8 +424,7 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
     } catch (err) {
       const message = err && err.message ? err.message : String(err);
       if (isStillCurrent()) {
-        const latest = docs.get(docId);
-        latest.status = { kind: 'error', error: message };
+        targetDoc.status = { kind: 'error', error: message };
         publish(filePath, revision, []);
         if (docId === activeDocId) updateStatusBar();
       }
@@ -447,14 +441,13 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
       doc.timer = null;
     }
     const run = () => {
-      const current = docs.get(docId);
-      if (!current) return;
-      current.timer = null;
-      if (current.queued) return;
-      current.queued = true;
+      if (docs.get(docId) !== doc) return;
+      doc.timer = null;
+      if (doc.queued) return;
+      doc.queued = true;
       const epoch = workspaceEpoch;
       // shortcut: serial queue avoids overlapping lints; fine for single-editor typing, upgrade to per-project workers if multi-file batch lint is added.
-      queue = queue.then(() => lintDocument(docId, epoch));
+      queue = queue.then(() => lintDocument(docId, doc, epoch));
     };
     if (delayMs > 0) {
       doc.timer = setTimeout(run, delayMs);
@@ -550,7 +543,16 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
         doc.desynced = false;
       } else if (Array.isArray(params.changes)) {
         if (doc.desynced || (params.baseRevision !== undefined && params.baseRevision !== doc.revision)) {
-          doc.desynced = true;
+          if (!doc.desynced) {
+            doc.desynced = true;
+            if (doc.timer) {
+              clearTimeout(doc.timer);
+              doc.timer = null;
+            }
+            doc.status = null;
+            if (doc.path) publish(doc.path, undefined, []);
+            if (params.document === activeDocId) updateStatusBar();
+          }
           return;
         }
         doc.text = applyChanges(doc.text, params.changes);

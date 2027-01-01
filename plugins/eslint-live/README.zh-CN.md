@@ -25,12 +25,12 @@
 
 - 打开或保存受支持文件（`javascript`、`jsx`、`typescript`、`tsx`、`vue`）时立即运行 ESLint。
 - 编辑过程中按防抖延迟触发，并按项目根目录复用缓存的 `ESLint` 实例（最多缓存 8 个项目根，LRU 淘汰），避免每次校验冷启动 Node 和重复加载规则。
-- 检测到工作区内的 ESLint 配置文件（含继承的父级配置）、`.eslintignore` 或 `package.json` 更新时自动重建 `ESLint` 实例。
+- 检测到 ESLint 配置文件（含向上继承的祖先目录配置）、`.eslintignore` 或 `package.json` 更新时自动重建 `ESLint` 实例。
 - 切换到非受支持文件、关闭文件或切换工作区时自动清空对应诊断并隐藏状态栏项。
 
 ## 数据、隐私与安全
 
-- 仅在本地读取已打开工作区文档的内存文本、工作区内的 ESLint 配置文件与项目本地 `node_modules/eslint`。
+- 仅在本地读取已打开工作区文档的内存文本、当前工作区内的 `node_modules/eslint` 以及 ESLint 配置文件（注：ESLint 8 的 `.eslintrc.*` 仍会按默认规则向上继承工作区外的祖先配置，除非配置中声明 `root: true` 或使用 ESLint 9 Flat Config）。
 - 不向磁盘写入文件，也不在磁盘缓存源码。
 - 不发起任何网络请求，不向任何外部服务发送数据。
 - **仅对可信项目启用**：ESLint 会加载工作区本地的 `node_modules/eslint`、插件、解析器及 JavaScript 配置文件（`eslint.config.*`、`.eslintrc.js`），这意味着打开文件时会以当前用户权限执行项目提供的代码。请仅在可信工作区中启用本插件。

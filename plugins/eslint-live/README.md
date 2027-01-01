@@ -25,12 +25,12 @@ Show live ESLint errors and warnings in Winc when opening, editing and saving Ja
 
 - Runs ESLint immediately when you open or save a supported file (`javascript`, `jsx`, `typescript`, `tsx`, `vue`).
 - Debounces edits and reuses a cached `ESLint` instance per project root (up to 8 roots, LRU) to avoid cold-starting Node on every change.
-- Automatically invalidates the cached `ESLint` instance when ESLint config files (including inherited parent configs within the workspace), `.eslintignore`, or `package.json` change.
+- Automatically invalidates the cached `ESLint` instance when ESLint config files (including inherited ancestor configs), `.eslintignore`, or `package.json` change.
 - Clears diagnostics and hides the status bar item when switching to unsupported files, closing a file, or changing the workspace.
 
 ## Data, Privacy & Security
 
-- Reads only the in-memory text of opened workspace documents, local ESLint config files within the workspace, and the project's local `node_modules/eslint`.
+- Reads only the in-memory text of opened workspace documents, local `node_modules/eslint` inside the workspace, and ESLint config files (note: ESLint 8 `.eslintrc.*` still cascades to ancestor directories outside the workspace unless `root: true` is set, or you use ESLint 9 Flat Config).
 - Writes no files to disk and caches no source code on disk.
 - Makes no network requests and sends no data to any external service.
 - **Trusted projects only**: ESLint loads the workspace's local `node_modules/eslint`, plugins, parsers, and JavaScript config files (`eslint.config.*`, `.eslintrc.js`), which executes project-provided code with your user privileges. Only enable this plugin for workspaces you trust.

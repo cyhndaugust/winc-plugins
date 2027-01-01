@@ -17,5 +17,32 @@
     "command": "node ${plugin:dir}/server.cjs",
     "documents": ["javascript", "jsx", "typescript", "tsx", "vue"]
   },
-  "contributes": {}
+  "contributes": {
+    "settings": [
+      {
+        "key": "enabled",
+        "type": "boolean",
+        "default": true,
+        "title": "%setting.enabled.title%",
+        "description": "%setting.enabled.description%"
+      },
+      {
+        "key": "debounceMs",
+        "type": "number",
+        "integer": true,
+        "min": 0,
+        "max": 5000,
+        "default": 300,
+        "title": "%setting.debounceMs.title%",
+        "description": "%setting.debounceMs.description%"
+      },
+      {
+        "key": "showStatus",
+        "type": "boolean",
+        "default": true,
+        "title": "%setting.showStatus.title%",
+        "description": "%setting.showStatus.description%"
+      }
+    ]
+  }
 }

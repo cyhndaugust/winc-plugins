@@ -4,9 +4,15 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 
-const DEBOUNCE_MS = 300;
+const DEFAULT_DEBOUNCE_MS = 300;
+const MAX_DEBOUNCE_MS = 5000;
+const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_ITEMS_PER_FILE = 1000;
 const MAX_MESSAGE_LEN = 1024;
+const MAX_TOOLTIP_LEN = 480;
+const MAX_CACHE_ENTRIES = 8;
+const STATUS_ID = 'eslint-live';
+
 const CONFIG_FILES = [
   'eslint.config.js',
   'eslint.config.mjs',
@@ -21,6 +27,7 @@ const CONFIG_FILES = [
   '.eslintrc.yaml',
   '.eslintrc',
 ];
+const SIGNATURE_FILES = CONFIG_FILES.concat(['.eslintignore', 'package.json']);
 
 // --- Position & text sync helpers ---
 
@@ -113,7 +120,38 @@ function toWincDiagnostics(messages, text) {
   return items;
 }
 
-// --- ESLint resolution & caching ---
+// --- Settings & status formatting ---
+
+function normalizeSettings(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const enabled = typeof src.enabled === 'boolean' ? src.enabled : true;
+  const showStatus = typeof src.showStatus === 'boolean' ? src.showStatus : true;
+  let debounceMs = DEFAULT_DEBOUNCE_MS;
+  if (typeof src.debounceMs === 'number' && Number.isFinite(src.debounceMs)) {
+    debounceMs = Math.max(0, Math.min(MAX_DEBOUNCE_MS, Math.round(src.debounceMs)));
+  }
+  return { enabled, debounceMs, showStatus };
+}
+
+function formatStatus(state) {
+  if (!state) return null;
+  if (state.kind === 'error') {
+    return {
+      text: 'ESLint !',
+      tooltip: String(state.error || 'ESLint failed').slice(0, MAX_TOOLTIP_LEN),
+    };
+  }
+  if (state.kind !== 'ok') return null;
+  const parts = [];
+  if (state.errors > 0) parts.push(`${state.errors}E`);
+  if (state.warnings > 0) parts.push(`${state.warnings}W`);
+  const text = parts.length > 0 ? `ESLint ${parts.join(' ')}` : 'ESLint ✓';
+  const ver = state.version ? `ESLint ${state.version}` : 'ESLint';
+  const tooltip = `${ver} · ${state.durationMs} ms · ${state.cwd}`.slice(0, MAX_TOOLTIP_LEN);
+  return { text, tooltip };
+}
+
+// --- ESLint resolution & LRU caching ---
 
 function findUp(startDir, predicate) {
   let dir = path.resolve(startDir);
@@ -141,7 +179,7 @@ function hasEslintConfig(dir) {
 
 function getConfigSignature(dir) {
   const parts = [];
-  for (const name of CONFIG_FILES.concat(['package.json'])) {
+  for (const name of SIGNATURE_FILES) {
     const p = path.join(dir, name);
     try {
       const st = fs.statSync(p);
@@ -163,7 +201,8 @@ function resolveEslintContext(filePath) {
 }
 
 class EslintCache {
-  constructor() {
+  constructor(maxEntries = MAX_CACHE_ENTRIES) {
+    this.maxEntries = maxEntries;
     this.entries = new Map();
   }
 
@@ -177,7 +216,18 @@ class EslintCache {
     const key = `${ctx.eslintPkgDir}::${ctx.cwd}`;
     const sig = getConfigSignature(ctx.cwd);
     const cached = this.entries.get(key);
-    if (cached && cached.sig === sig) return cached;
+    if (cached && cached.sig === sig) {
+      // Refresh LRU order.
+      this.entries.delete(key);
+      this.entries.set(key, cached);
+      return cached;
+    }
+
+    const pkgPath = path.join(ctx.eslintPkgDir, 'node_modules', 'eslint', 'package.json');
+    let version = '';
+    try {
+      version = JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version || '';
+    } catch (_) {}
 
     const req = createRequire(path.join(ctx.eslintPkgDir, 'package.json'));
     const eslintMod = req('eslint');
@@ -187,8 +237,12 @@ class EslintCache {
     }
     if (!EslintCtor) return null;
     const instance = new EslintCtor({ cwd: ctx.cwd });
-    const entry = { sig, cwd: ctx.cwd, eslint: instance };
+    const entry = { sig, cwd: ctx.cwd, version, eslint: instance };
     this.entries.set(key, entry);
+    if (this.entries.size > this.maxEntries) {
+      const oldestKey = this.entries.keys().next().value;
+      this.entries.delete(oldestKey);
+    }
     return entry;
   }
 }
@@ -229,12 +283,35 @@ function createMessageParser(onMessage) {
 // --- Main server ---
 
 function startServer(stdin = process.stdin, stdout = process.stdout) {
-  const docs = new Map(); // documentId -> { path, revision, text, timer, desynced }
+  const docs = new Map(); // documentId -> { path, revision, text, timer, desynced, status }
   const cache = new EslintCache();
+  let settings = normalizeSettings(null);
+  let activeDocId = null;
+  let lastStatusKey = null;
   let queue = Promise.resolve();
 
   function send(method, params) {
     stdout.write(encodeMessage({ jsonrpc: '2.0', method, params }));
+  }
+
+  function updateStatusBar() {
+    if (!settings.enabled || !settings.showStatus) {
+      if (lastStatusKey !== null) {
+        lastStatusKey = null;
+        send('winc/setStatus', { id: STATUS_ID, text: null });
+      }
+      return;
+    }
+    const doc = activeDocId !== null ? docs.get(activeDocId) : null;
+    const formatted = doc ? formatStatus(doc.status) : null;
+    const nextKey = formatted ? `${formatted.text}|${formatted.tooltip}` : null;
+    if (nextKey === lastStatusKey) return;
+    lastStatusKey = nextKey;
+    if (!formatted) {
+      send('winc/setStatus', { id: STATUS_ID, text: null });
+    } else {
+      send('winc/setStatus', { id: STATUS_ID, text: formatted.text, tooltip: formatted.tooltip });
+    }
   }
 
   function publish(filePath, revision, items) {
@@ -243,33 +320,86 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
     send('winc/setDiagnostics', { files: [file] });
   }
 
+  function clearAllTimers() {
+    for (const doc of docs.values()) {
+      if (doc.timer) {
+        clearTimeout(doc.timer);
+        doc.timer = null;
+      }
+    }
+  }
+
   async function lintDocument(docId) {
+    if (!settings.enabled) return;
     const doc = docs.get(docId);
     if (!doc || doc.desynced || !doc.path) return;
     const { path: filePath, revision, text } = doc;
+
+    if (Buffer.byteLength(text, 'utf8') > MAX_FILE_BYTES) {
+      doc.status = null;
+      publish(filePath, revision, []);
+      if (docId === activeDocId) updateStatusBar();
+      return;
+    }
+
+    const startedAt = Date.now();
     try {
       const entry = await cache.get(filePath);
-      if (!entry) return;
-      const { eslint, cwd } = entry;
+      if (!entry) {
+        doc.status = null;
+        if (docId === activeDocId) updateStatusBar();
+        return;
+      }
+      const { eslint, cwd, version } = entry;
       // Parsers like @babel/eslint-parser resolve babel.config.js from process.cwd().
-      if (process.cwd() !== cwd) process.chdir(cwd);
+      if (process.cwd() !== cwd) {
+        try {
+          process.chdir(cwd);
+        } catch (_) {}
+      }
       if (typeof eslint.isPathIgnored === 'function' && (await eslint.isPathIgnored(filePath))) {
         const latest = docs.get(docId);
-        if (latest && latest.revision === revision) publish(filePath, revision, []);
+        if (latest && latest.revision === revision) {
+          latest.status = null;
+          publish(filePath, revision, []);
+          if (docId === activeDocId) updateStatusBar();
+        }
         return;
       }
       const results = await eslint.lintText(text, { filePath });
       const latest = docs.get(docId);
-      if (!latest || latest.revision !== revision) return;
+      if (!latest || latest.revision !== revision || !settings.enabled) return;
       const messages = results && results[0] && Array.isArray(results[0].messages) ? results[0].messages : [];
-      publish(filePath, revision, toWincDiagnostics(messages, text));
+      const items = toWincDiagnostics(messages, text);
+      let errors = 0;
+      let warnings = 0;
+      for (const item of items) {
+        if (item.severity === 'error') errors++;
+        else warnings++;
+      }
+      latest.status = {
+        kind: 'ok',
+        errors,
+        warnings,
+        version,
+        cwd,
+        durationMs: Math.max(0, Date.now() - startedAt),
+      };
+      publish(filePath, revision, items);
+      if (docId === activeDocId) updateStatusBar();
     } catch (err) {
-      // ESLint config/runtime error: log to stderr without crashing the resident server.
-      process.stderr.write(`[eslint-live] ${filePath}: ${err && err.message ? err.message : String(err)}\n`);
+      const message = err && err.message ? err.message : String(err);
+      const latest = docs.get(docId);
+      if (latest && latest.revision === revision) {
+        latest.status = { kind: 'error', error: message };
+        if (docId === activeDocId) updateStatusBar();
+      }
+      process.stderr.write(`[eslint-live] ${filePath}: ${message}\n`);
     }
   }
 
   function scheduleLint(docId, delayMs) {
+    if (!settings.enabled) return;
     const doc = docs.get(docId);
     if (!doc) return;
     if (doc.timer) {
@@ -289,22 +419,55 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
     }
   }
 
+  function applySettings(nextRaw) {
+    const prevEnabled = settings.enabled;
+    settings = normalizeSettings(nextRaw);
+    if (!settings.enabled) {
+      clearAllTimers();
+      for (const doc of docs.values()) doc.status = null;
+      send('winc/setDiagnostics', { files: [], replace: true });
+      updateStatusBar();
+      return;
+    }
+    updateStatusBar();
+    if (!prevEnabled) {
+      for (const docId of docs.keys()) scheduleLint(docId, 0);
+    }
+  }
+
   function handleMessage(msg) {
     if (!msg || typeof msg.method !== 'string') return;
     const { method, params = {} } = msg;
 
     if (method === 'winc/exit') {
-      for (const doc of docs.values()) {
-        if (doc.timer) clearTimeout(doc.timer);
-      }
+      clearAllTimers();
       docs.clear();
       process.exit(0);
       return;
     }
 
+    if (method === 'winc/initialize') {
+      if (params.settings) applySettings(params.settings);
+      return;
+    }
+
+    if (method === 'winc/settingsChanged') {
+      applySettings(params.settings !== undefined ? params.settings : params);
+      return;
+    }
+
     if (method === 'winc/workspaceChanged') {
+      clearAllTimers();
       cache.clear();
+      for (const doc of docs.values()) doc.status = null;
       send('winc/setDiagnostics', { files: [], replace: true });
+      updateStatusBar();
+      return;
+    }
+
+    if (method === 'winc/activeEditorChanged') {
+      activeDocId = params.document !== undefined ? params.document : null;
+      updateStatusBar();
       return;
     }
 
@@ -318,7 +481,9 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
         text: params.text,
         timer: null,
         desynced: false,
+        status: null,
       });
+      if (activeDocId === null) activeDocId = params.document;
       scheduleLint(params.document, 0);
       return;
     }
@@ -338,7 +503,7 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
         doc.text = applyChanges(doc.text, params.changes);
         doc.revision = params.revision;
       }
-      scheduleLint(params.document, DEBOUNCE_MS);
+      scheduleLint(params.document, settings.debounceMs);
       return;
     }
 
@@ -356,10 +521,18 @@ function startServer(stdin = process.stdin, stdout = process.stdout) {
       if (doc.timer) clearTimeout(doc.timer);
       docs.delete(params.document);
       if (doc.path) send('winc/setDiagnostics', { files: [{ path: doc.path, items: [] }] });
+      if (activeDocId === params.document) {
+        activeDocId = null;
+        updateStatusBar();
+      }
     }
   }
 
   stdin.on('data', createMessageParser(handleMessage));
+  stdin.on('end', () => {
+    clearAllTimers();
+    process.exit(0);
+  });
   stdin.resume();
 }
 
@@ -370,6 +543,8 @@ if (require.main === module) {
 module.exports = {
   applyChanges,
   toWincDiagnostics,
+  normalizeSettings,
+  formatStatus,
   resolveEslintContext,
   EslintCache,
   encodeMessage,

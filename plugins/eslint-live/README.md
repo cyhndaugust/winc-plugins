@@ -15,15 +15,27 @@ Show live ESLint errors and warnings in Winc when opening, editing and saving Ja
 - `process` (`node ${plugin:dir}/server.cjs`): runs the resident Node.js worker for live linting.
 - `file` (`workspace`): receives opened/changed workspace documents and reports diagnostics for them.
 
+## Settings
+
+- **Enable live diagnostics** (`enabled`, default `true`): turn live ESLint diagnostics on or off without disabling the plugin.
+- **Edit debounce (ms)** (`debounceMs`, default `300`, range `0–5000`): wait time after typing stops before re-linting.
+- **Show status bar item** (`showStatus`, default `true`): show ESLint status, problem counts, timing and config errors in the status bar.
+
 ## How It Works
 
 - Runs ESLint immediately when you open or save a supported file (`javascript`, `jsx`, `typescript`, `tsx`, `vue`).
-- Debounces edits (300 ms) and reuses a cached `ESLint` instance per project root to avoid cold-starting Node on every change.
-- Automatically invalidates the cached `ESLint` instance when ESLint config files or `package.json` change.
-- Clears diagnostics when a document is closed or the workspace changes.
+- Debounces edits and reuses a cached `ESLint` instance per project root (up to 8 roots, LRU) to avoid cold-starting Node on every change.
+- Automatically invalidates the cached `ESLint` instance when ESLint config files, `.eslintignore`, or `package.json` change.
+- Clears diagnostics and hides the status bar item when switching to unsupported files, closing a file, or changing the workspace.
+
+## Data & Privacy
+
+- Reads only the in-memory text of opened workspace documents, local ESLint config files, and the project's local `node_modules/eslint`.
+- Writes no files to disk and caches no source code on disk.
+- Makes no network requests and sends no data to any external service.
 
 ## Limitations
 
-- Local workspace files only (SSH/remote files and unsaved untitled buffers are skipped).
+- Local workspace files only (SSH/remote files, unsaved untitled buffers, and files larger than 2 MiB are skipped).
 - Projects without a local `node_modules/eslint` are silently ignored.
 - Read-only diagnostics only (no auto-fix); use `winc.javascript` or project scripts for `--fix`.

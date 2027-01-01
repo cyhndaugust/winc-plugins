@@ -1,4 +1,10 @@
 {
   "plugin.name": "ESLint 实时诊断",
-  "plugin.description": "使用项目本地 ESLint，在打开、编辑和保存 JS、TS、Vue 文件时实时展示报错与警告。"
+  "plugin.description": "使用项目本地 ESLint，在打开、编辑和保存 JS、TS、Vue 文件时实时展示报错与警告。",
+  "setting.enabled.title": "启用实时诊断",
+  "setting.enabled.description": "在打开、编辑和保存受支持的文件时自动运行项目本地 ESLint。",
+  "setting.debounceMs.title": "编辑防抖（毫秒）",
+  "setting.debounceMs.description": "停止输入后等待多久触发 ESLint 校验，大文件项目可适当调大。",
+  "setting.showStatus.title": "显示状态栏信息",
+  "setting.showStatus.description": "在状态栏显示当前文件的 ESLint 状态、问题数量和配置异常提示。"
 }

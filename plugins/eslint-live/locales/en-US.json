@@ -1,4 +1,10 @@
 {
   "plugin.name": "ESLint Live",
-  "plugin.description": "Show live ESLint diagnostics when opening, editing and saving JS, TS and Vue files using your project's local ESLint."
+  "plugin.description": "Show live ESLint diagnostics when opening, editing and saving JS, TS and Vue files using your project's local ESLint.",
+  "setting.enabled.title": "Enable live diagnostics",
+  "setting.enabled.description": "Run your project's local ESLint automatically when opening, editing and saving supported files.",
+  "setting.debounceMs.title": "Edit debounce (ms)",
+  "setting.debounceMs.description": "Delay after typing stops before running ESLint. Increase for very large files.",
+  "setting.showStatus.title": "Show status bar item",
+  "setting.showStatus.description": "Display ESLint status, problem counts and configuration errors in the status bar."
 }

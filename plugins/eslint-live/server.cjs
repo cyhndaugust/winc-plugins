@@ -195,7 +195,8 @@ function getConfigSignature(startDir) {
 
 function resolveEslintContext(filePath, workspaceRoot = null) {
   const startDir = path.dirname(filePath);
-  const stopDir = workspaceRoot && isInsideDir(startDir, workspaceRoot) ? path.resolve(workspaceRoot) : null;
+  if (workspaceRoot && !isInsideDir(startDir, workspaceRoot)) return null;
+  const stopDir = workspaceRoot ? path.resolve(workspaceRoot) : null;
   const eslintPkgDir = findUp(
     startDir,
     (d) => fs.existsSync(path.join(d, 'node_modules', 'eslint', 'package.json')),

@@ -37,6 +37,7 @@ Show live ESLint errors and warnings in Winc when opening, editing and saving Ja
 
 ## Limitations
 
-- Local workspace files only (SSH/remote files, unsaved untitled buffers, and files larger than 2 MiB are skipped).
+- Local workspace files only (SSH/remote files, files outside the active workspace, unsaved untitled buffers, and files larger than 2 MiB are skipped).
 - Projects without a local `node_modules/eslint` are silently ignored.
+- Editing secondary modules imported by `eslint.config.*` or `.eslintrc.js` (e.g. an external `rules.mjs`) does not automatically invalidate the cached `ESLint` instance or Node's module cache; switch workspaces or restart the plugin to pick up those changes.
 - Read-only diagnostics only (no auto-fix); use `winc.javascript` or project scripts for `--fix`.

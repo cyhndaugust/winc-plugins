@@ -304,8 +304,9 @@ test('EslintCache invalidates when parent config changes and respects workspaceR
     const filePath = path.join(appDir, 'index.js');
     fs.writeFileSync(filePath, 'debugger;\n');
 
-    // Workspace boundary stops lookup before rootDir/node_modules/eslint
+    // Workspace boundary stops lookup before rootDir/node_modules/eslint and rejects files outside workspaceRoot
     assert.equal(resolveEslintContext(filePath, appDir), null);
+    assert.equal(resolveEslintContext(path.join(rootDir, 'outside.js'), appDir), null);
     assert.equal(resolveEslintContext(filePath, rootDir).cwd, appDir);
 
     const cache = new EslintCache();

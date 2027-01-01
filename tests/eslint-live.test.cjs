@@ -14,6 +14,7 @@ const {
   normalizeSettings,
   formatStatus,
   resolveEslintContext,
+  EslintCache,
   encodeMessage,
   createMessageParser,
 } = require(path.join(PLUGIN_DIR, 'server.cjs'));
@@ -282,5 +283,232 @@ test('server survives ESLint runtime error and surfaces error status without cra
     await srv.close();
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('EslintCache invalidates when parent config changes and respects workspaceRoot boundary', async () => {
+  const rootDir = createMockProject(`
+    let seq = 0;
+    class ESLint {
+      constructor(opts) {
+        this.id = ++seq;
+        this.cwd = opts.cwd;
+      }
+    }
+    module.exports = { ESLint };
+  `);
+  try {
+    const appDir = path.join(rootDir, 'packages', 'app');
+    fs.mkdirSync(appDir, { recursive: true });
+    fs.writeFileSync(path.join(appDir, '.eslintrc.json'), '{}');
+    const filePath = path.join(appDir, 'index.js');
+    fs.writeFileSync(filePath, 'debugger;\n');
+
+    // Workspace boundary stops lookup before rootDir/node_modules/eslint
+    assert.equal(resolveEslintContext(filePath, appDir), null);
+    assert.equal(resolveEslintContext(filePath, rootDir).cwd, appDir);
+
+    const cache = new EslintCache();
+    const first = await cache.get(filePath, rootDir);
+    const second = await cache.get(filePath, rootDir);
+    assert.equal(first.eslint.id, second.eslint.id);
+
+    // Mutating parent config in rootDir must invalidate the cached instance for packages/app
+    const parentCfg = path.join(rootDir, '.eslintrc.json');
+    fs.writeFileSync(parentCfg, '{"rules":{"no-debugger":"off"}}');
+    const nextTime = new Date(Date.now() + 2000);
+    fs.utimesSync(parentCfg, nextTime, nextTime);
+
+    const third = await cache.get(filePath, rootDir);
+    assert.notEqual(third.eslint.id, first.eslint.id);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('workspaceChanged drops in-flight lint results and clears doc state', async () => {
+  const tmpDir = createMockProject(`
+    class ESLint {
+      async isPathIgnored() { return false; }
+      async lintText() {
+        await new Promise((r) => setTimeout(r, 120));
+        return [{
+          messages: [{ line: 1, column: 1, severity: 2, message: 'Unexpected debugger', ruleId: 'no-debugger' }]
+        }];
+      }
+    }
+    module.exports = { ESLint };
+  `);
+  const filePath = path.join(tmpDir, 'old.js');
+  fs.writeFileSync(filePath, 'debugger;\n');
+
+  const srv = spawnServer();
+  try {
+    srv.send('winc/initialize', { workspace: { path: tmpDir }, settings: { enabled: true, debounceMs: 0 } });
+    srv.send('winc/documentOpened', {
+      document: 1,
+      revision: 1,
+      path: filePath,
+      language: 'javascript',
+      text: 'debugger;\n',
+    });
+
+    await new Promise((r) => setTimeout(r, 30));
+    srv.send('winc/workspaceChanged', { workspace: { path: os.tmpdir() } });
+    await srv.waitFor((m) => m.method === 'winc/setDiagnostics' && m.params.replace === true);
+
+    const countAtSwitch = srv.received.length;
+    await new Promise((r) => setTimeout(r, 200));
+
+    const afterSwitch = srv.received.slice(countAtSwitch);
+    const leakedDiag = afterSwitch.find(
+      (m) => m.method === 'winc/setDiagnostics' && m.params.files?.some((f) => f.items.length > 0)
+    );
+    const leakedStatus = afterSwitch.find((m) => m.method === 'winc/setStatus' && m.params.text);
+    assert.equal(leakedDiag, undefined);
+    assert.equal(leakedStatus, undefined);
+
+    await srv.close();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('server clears stale diagnostics on ESLint error and missing local eslint, and restores cwd', async () => {
+  const cwdFile = path.join(os.tmpdir(), `winc-eslint-cwd-${process.pid}-${Date.now()}.json`);
+  const tmpDir = createMockProject(`
+    const fs = require('fs');
+    const path = require('path');
+    const cwdFile = ${JSON.stringify(cwdFile)};
+    class ESLint {
+      constructor(opts) { this.cwd = opts.cwd; }
+      async isPathIgnored() { return false; }
+      async lintText() {
+        const during = process.cwd();
+        setTimeout(() => {
+          try { fs.writeFileSync(cwdFile, JSON.stringify({ during, after: process.cwd() })); } catch (_) {}
+        }, 10);
+        const cfg = fs.readFileSync(path.join(this.cwd, '.eslintrc.json'), 'utf8');
+        if (cfg.includes('BROKEN')) throw new Error('Broken config');
+        return [{
+          messages: [{ line: 1, column: 1, severity: 2, message: 'Bad code', ruleId: 'no-debugger' }]
+        }];
+      }
+    }
+    module.exports = { ESLint };
+  `);
+  const filePath = path.join(tmpDir, 'a.js');
+  fs.writeFileSync(filePath, 'debugger;\n');
+
+  const srv = spawnServer();
+  try {
+    srv.send('winc/documentOpened', {
+      document: 1,
+      revision: 1,
+      path: filePath,
+      language: 'javascript',
+      text: 'debugger;\n',
+    });
+    const diag1 = await srv.waitFor((m) => m.method === 'winc/setDiagnostics' && m.params.files[0]?.revision === 1);
+    assert.equal(diag1.params.files[0].items.length, 1);
+
+    await new Promise((r) => setTimeout(r, 30));
+    const cwds = JSON.parse(fs.readFileSync(cwdFile, 'utf8'));
+    assert.equal(fs.realpathSync(cwds.during), fs.realpathSync(tmpDir));
+    assert.equal(fs.realpathSync(cwds.after), fs.realpathSync(process.cwd()));
+
+    // Break config and trigger re-lint: stale diagnostics must be cleared
+    const cfgPath = path.join(tmpDir, '.eslintrc.json');
+    fs.writeFileSync(cfgPath, 'BROKEN');
+    const t = new Date(Date.now() + 2000);
+    fs.utimesSync(cfgPath, t, t);
+    srv.send('winc/documentSaved', { document: 1, revision: 2 });
+
+    const diag2 = await srv.waitFor((m) => m.method === 'winc/setDiagnostics' && m.params.files[0]?.revision === 2);
+    assert.deepEqual(diag2.params.files[0].items, []);
+    await srv.waitFor((m) => m.method === 'winc/setStatus' && m.params.text === 'ESLint !');
+
+    // Fix config back so diagnostics appear again, then remove local eslint
+    fs.writeFileSync(cfgPath, '{}');
+    const t2 = new Date(Date.now() + 4000);
+    fs.utimesSync(cfgPath, t2, t2);
+    srv.send('winc/documentSaved', { document: 1, revision: 3 });
+    const diag3 = await srv.waitFor((m) => m.method === 'winc/setDiagnostics' && m.params.files[0]?.revision === 3);
+    assert.equal(diag3.params.files[0].items.length, 1);
+
+    fs.rmSync(path.join(tmpDir, 'node_modules'), { recursive: true, force: true });
+    srv.send('winc/documentSaved', { document: 1, revision: 4 });
+    const diag4 = await srv.waitFor((m) => m.method === 'winc/setDiagnostics' && m.params.files[0]?.revision === 4);
+    assert.deepEqual(diag4.params.files[0].items, []);
+
+    await srv.close();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(cwdFile, { force: true });
+  }
+});
+
+test('desynced document recovers on save and serial queue deduplicates pending lints', async () => {
+  const countFile = path.join(os.tmpdir(), `winc-eslint-count-${process.pid}-${Date.now()}.txt`);
+  const tmpDir = createMockProject(`
+    const fs = require('fs');
+    const countFile = ${JSON.stringify(countFile)};
+    class ESLint {
+      async isPathIgnored() { return false; }
+      async lintText(code) {
+        fs.appendFileSync(countFile, '1');
+        await new Promise((r) => setTimeout(r, 60));
+        const hasVar = code.includes('var ');
+        return [{
+          messages: hasVar ? [{ line: 1, column: 1, severity: 2, message: 'No var', ruleId: 'no-var' }] : []
+        }];
+      }
+    }
+    module.exports = { ESLint };
+  `);
+  const filePath = path.join(tmpDir, 'sync.js');
+  fs.writeFileSync(filePath, 'var a = 1;\n');
+
+  const srv = spawnServer();
+  try {
+    srv.send('winc/initialize', { settings: { enabled: true, debounceMs: 0 } });
+    srv.send('winc/documentOpened', {
+      document: 1,
+      revision: 1,
+      path: filePath,
+      language: 'javascript',
+      text: 'var a = 1;\n',
+    });
+    const diag1 = await srv.waitFor((m) => m.method === 'winc/setDiagnostics' && m.params.files[0]?.revision === 1);
+    assert.equal(diag1.params.files[0].items.length, 1);
+
+    // Force desync with wrong baseRevision
+    srv.send('winc/documentChanged', {
+      document: 1,
+      baseRevision: 99,
+      revision: 2,
+      changes: [{ start: { line: 1, column: 1 }, end: { line: 1, column: 4 }, text: 'const' }],
+    });
+
+    // Save clean content on disk -> should recover from desync and clear diagnostics
+    fs.writeFileSync(filePath, 'const a = 1;\n');
+    srv.send('winc/documentSaved', { document: 1, revision: 3 });
+    const diag3 = await srv.waitFor((m) => m.method === 'winc/setDiagnostics' && m.params.files[0]?.revision === 3);
+    assert.deepEqual(diag3.params.files[0].items, []);
+
+    // Trigger burst of 5 saves while lint is in-flight -> queue should coalesce pending runs
+    fs.writeFileSync(countFile, '');
+    for (let rev = 4; rev <= 8; rev++) {
+      srv.send('winc/documentSaved', { document: 1, revision: rev });
+    }
+    await srv.waitFor((m) => m.method === 'winc/setDiagnostics' && m.params.files[0]?.revision === 8);
+    await new Promise((r) => setTimeout(r, 120));
+    const runs = fs.readFileSync(countFile, 'utf8').length;
+    assert.ok(runs <= 2, `Expected coalesced lint runs (<= 2), got ${runs}`);
+
+    await srv.close();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(countFile, { force: true });
   }
 });

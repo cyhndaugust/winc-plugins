@@ -1,0 +1,21 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "code",
+  "id": "im7daniel.eslint-live",
+  "name": "%plugin.name%",
+  "description": "%plugin.description%",
+  "version": "0.1.0",
+  "license": "MIT",
+  "winc": ">=0.4.0",
+  "categories": ["languages"],
+  "permissions": [
+    { "kind": "process", "command": "node", "args": ["${plugin:dir}/server.cjs"] },
+    { "kind": "file", "scope": "workspace" }
+  ],
+  "main": {
+    "command": "node ${plugin:dir}/server.cjs",
+    "documents": ["javascript", "jsx", "typescript", "tsx", "vue"]
+  },
+  "contributes": {}
+}

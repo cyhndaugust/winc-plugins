@@ -1,0 +1,4 @@
+{
+  "plugin.name": "ESLint Live",
+  "plugin.description": "Show live ESLint diagnostics when opening, editing and saving JS, TS and Vue files using your project's local ESLint."
+}

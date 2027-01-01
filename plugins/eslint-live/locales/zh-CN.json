@@ -1,0 +1,4 @@
+{
+  "plugin.name": "ESLint 实时诊断",
+  "plugin.description": "使用项目本地 ESLint，在打开、编辑和保存 JS、TS、Vue 文件时实时展示报错与警告。"
+}

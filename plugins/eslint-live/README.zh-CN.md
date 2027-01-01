@@ -1,0 +1,29 @@
+# ESLint 实时诊断
+
+[English](README.md) · 简体中文
+
+在 Winc 中打开、编辑和保存 JavaScript、TypeScript 和 Vue 文件时，使用项目本地安装的 `eslint` 及其配置实时展示报错与警告。
+
+## 依赖要求
+
+- Winc 0.4.0 及以上版本
+- `PATH` 中可用的 Node.js
+- 项目 `node_modules` 中已安装 `eslint`（兼容 ESLint 8 `.eslintrc.*` 与 ESLint 9 `eslint.config.*`）
+
+## 权限说明
+
+- `process`（`node ${plugin:dir}/server.cjs`）：启动常驻 Node.js 进程执行实时校验。
+- `file`（`workspace`）：接收当前工作区已打开/修改的文档并上报诊断信息。
+
+## 工作方式
+
+- 打开或保存受支持文件（`javascript`、`jsx`、`typescript`、`tsx`、`vue`）时立即运行 ESLint。
+- 编辑过程中按 300ms 防抖触发，并按项目根目录复用缓存的 `ESLint` 实例，避免每次校验冷启动 Node 和重复加载规则。
+- 检测到 ESLint 配置文件或 `package.json` 更新时自动重建 `ESLint` 实例。
+- 关闭文件或切换工作区时自动清空对应诊断。
+
+## 使用限制
+
+- 仅支持本地工作区文件（跳过 SSH 远程文件和未保存的临时草稿）。
+- 项目中未安装本地 `node_modules/eslint` 时静默跳过。
+- 仅提供实时诊断，不包含自动修复；自动修复请配合 `winc.javascript` 或项目脚本使用。
